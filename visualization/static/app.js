@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id);
+const svgIcon = name => `<svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#${name}"></use></svg>`;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (value, digits=2) => Number.isFinite(value) ? value.toLocaleString('ru-RU', {maximumFractionDigits:digits}) : '—';
 const labels = {BasketballDunk:'Бросок в кольцо', Biking:'Езда на велосипеде', Diving:'Прыжки в воду', HorseRiding:'Верховая езда', PlayingGuitar:'Игра на гитаре', PlayingPiano:'Игра на пианино', SkateBoarding:'Скейтбординг', Skiing:'Катание на лыжах', Surfing:'Сёрфинг', BrushingTeeth:'Чистка зубов'};
@@ -17,7 +18,7 @@ function setUser(user){
   const role=user?.role==='researcher'?'Исследователь':'Наблюдатель';
   $('accountName').textContent=user?.username||'';$('accountRole').textContent=role;$('topbarRole').textContent=user?role:'';
   $('roleNotice').hidden=!user||canWrite();
-  const hero=document.querySelector('.hero [data-go]');hero.dataset.go=canWrite()?'experiment':'history';hero.textContent=canWrite()?'Перейти к сравнению →':'Открыть историю →';
+  const hero=document.querySelector('.hero [data-go]');hero.dataset.go=canWrite()?'experiment':'history';hero.innerHTML=(canWrite()?'Перейти к сравнению':'Открыть историю')+svgIcon('arrow-right');
   $('experimentEmpty').querySelector('h2').textContent=canWrite()?'Один клип. Три состояния.':'Сохранённые эксперименты';
   $('experimentEmpty').querySelector('p').textContent=canWrite()?'Выберите параметры выше и запустите эксперимент. Здесь появятся кадры, предсказания и метрики.':'Откройте результат из раздела «История и отчёты». Новые эксперименты создаёт исследователь.';
   if(!user){state.videos=[];state.models=[];state.runs=[];state.result=null;state.playing=false;$('password').value='';$('experimentResult').hidden=true;$('experimentEmpty').hidden=false;if($('runDialog').open)$('runDialog').close();}
@@ -53,7 +54,7 @@ function nameOf(model) {
 function modelById(id){return state.models.find(m=>m.id===id);}
 function activeRun(){return state.runs.find(r=>['running','queued'].includes(r.status));}
 function score(value){return value?.n ? `${value.correct}/${value.n} · ${fmt(100*value.correct/value.n,1)}%` : '—';}
-function stat(label,value,note,icon=''){return `<div class="stat"><div class="stat-label">${esc(label)}<span>${icon}</span></div><div class="stat-value">${esc(value)}</div><div class="stat-note">${esc(note)}</div></div>`;}
+function stat(label,value,note,icon=''){return `<div class="stat"><div class="stat-label">${esc(label)}<span>${icon?svgIcon(icon):''}</span></div><div class="stat-value">${esc(value)}</div><div class="stat-note">${esc(note)}</div></div>`;}
 function options(id,items,label,empty='Нет доступных вариантов') {
   const select=$(id);
   if(document.activeElement===select)return;
@@ -69,20 +70,20 @@ function navigate(){
   $('pageTitle').textContent=pages[page][0];$('pageDescription').textContent=pages[page][1];
   if(state.user&&!canWrite()&&page==='models'){$('pageTitle').textContent='Версии моделей';$('pageDescription').textContent='Результаты обучения, графики и независимая диагностика.';}
   if(state.user&&!canWrite()&&page==='experiment'){$('pageTitle').textContent='Результаты экспериментов';$('pageDescription').textContent='Открывайте сохранённые сравнения из истории.';}
-  $('breadcrumb').textContent='Рабочее пространство / '+document.querySelector(`[data-nav="${page}"]`).textContent.trim().slice(1).trim();
+  $('breadcrumb').textContent='Рабочее пространство / '+document.querySelector(`[data-nav="${page}"]`).textContent.trim();
   window.scrollTo(0,0);
 }
 function renderOverview(){
   const healthy=Object.values(state.services).filter(s=>s.status==='ok').length;
   const trained=state.models.filter(m=>m.status==='trained');
   const experiments=state.runs.filter(r=>r.type==='experiment');
-  $('stats').innerHTML=stat('Видеоклипы',state.videos.length,`${state.settings.classes?.length||10} действий · train / val / test`,'▤')+stat('Обученные модели',trained.length,'Классификаторы и очистители','◇')+stat('Эксперименты',experiments.length,'Сохранены в истории','▷')+stat('Сервисы онлайн',`${healthy} / 5`,'Независимые Docker-контейнеры','◫');
+  $('stats').innerHTML=stat('Видеоклипы',state.videos.length,`${state.settings.classes?.length||10} действий · train / val / test`,'video')+stat('Обученные модели',trained.length,'Классификаторы и очистители','model')+stat('Эксперименты',experiments.length,'Сохранены в истории','experiment')+stat('Сервисы онлайн',`${healthy} / 5`,'Независимые Docker-контейнеры','server');
   const steps=[['Данные подготовлены',`${state.videos.length} клипов в хранилище`,'data',state.videos.some(v=>v.split==='train')&&state.videos.some(v=>v.split==='val')],['Классификатор обучен','Определение действия в клипе','models',trained.some(m=>m.kind==='classifier')],['Очиститель обучен','Восстановление кадров после FGSM','models',trained.some(m=>m.kind==='purifier')]];
-  $('readiness').innerHTML=steps.map(([title,note,go,done],i)=>`<div class="readiness-step"><span class="step-number ${done?'done':''}">${done?'✓':'0'+(i+1)}</span><div><h3>${title}</h3><p>${esc(note)}</p></div><a href="#${go}" aria-label="${esc(title)}">↗</a></div>`).join('');
+  $('readiness').innerHTML=steps.map(([title,note,go,done],i)=>`<div class="readiness-step"><span class="step-number ${done?'done':''}">${done?svgIcon('check'):'0'+(i+1)}</span><div><h3>${title}</h3><p>${esc(note)}</p></div><a href="#${go}" aria-label="${esc(title)}">${svgIcon('arrow-right')}</a></div>`).join('');
   const recent=[...state.runs].reverse().slice(0,4);
-  $('recent').innerHTML=recent.length?recent.map(r=>`<div class="recent-row"><span class="recent-icon">${r.type==='training'?'◇':'▷'}</span><div class="recent-name"><b>${esc(runTitle(r))}</b><small>${esc(r.id.slice(0,8))} · ${r.type==='training'?'обучение':esc(r.adaptive?'adaptive FGSM':'FGSM')}</small></div>${pill(r.status)}<button data-open="${esc(r.id)}" aria-label="Открыть запуск ${esc(r.id.slice(0,8))}">↗</button></div>`).join(''):'<p class="empty-inline">Запусков пока нет. Начните с импорта данных.</p>';
+  $('recent').innerHTML=recent.length?recent.map(r=>`<div class="recent-row"><span class="recent-icon">${svgIcon(r.type==='training'?'model':'experiment')}</span><div class="recent-name"><b>${esc(runTitle(r))}</b><small>${esc(r.id.slice(0,8))} · ${r.type==='training'?'обучение':esc(r.adaptive?'adaptive FGSM':'FGSM')}</small></div>${pill(r.status)}<button data-open="${esc(r.id)}" aria-label="Открыть запуск ${esc(r.id.slice(0,8))}">${svgIcon('arrow-right')}</button></div>`).join(''):'<p class="empty-inline">Запусков пока нет. Начните с импорта данных.</p>';
   const names={storage:'Storage',collector:'Collector',ml:'ML Service',master:'Web Master',visualization:'Visualization'};
-  $('services').innerHTML=Object.entries(names).map(([id,title])=>`<div class="service-row"><span>${title}</span><span>${state.services[id]?.status==='ok'?'● Работает':'○ Недоступен'}</span></div>`).join('');
+  $('services').innerHTML=Object.entries(names).map(([id,title])=>`<div class="service-row"><span>${title}</span><span class="service-status">${svgIcon(state.services[id]?.status==='ok'?'status-ok':'status-error')}${state.services[id]?.status==='ok'?'Работает':'Недоступен'}</span></div>`).join('');
   $('connection').innerHTML=`<span class="live-dot ${healthy<5?'bad':''}"></span><span>Сервисы ${healthy}/5</span>`;
 }
 function renderClasses(){
@@ -96,7 +97,7 @@ function renderVideos(){
   state.page=Math.max(0,Math.min(state.page,Math.ceil(items.length/10)-1));
   $('videoCount').textContent=state.videos.length;
   $('splitCounts').textContent=['train','val','test'].map(s=>`${s}: ${state.videos.filter(v=>v.split===s).length}`).join(' · ');
-  $('videoRows').innerHTML=items.slice(state.page*10,state.page*10+10).map(v=>`<tr><td><span class="filename" title="${esc(v.path)}">${esc(v.path)}</span><small>Группа ${esc(v.group)}</small></td><td>${esc(className(v.class))}</td><td>${pill('neutral',v.split==='val'?'validation':v.split)}</td><td>${String(v.source).startsWith('https://')?`<a href="${esc(v.source.replace('/resolve/','/blob/').split('#')[0])}" target="_blank" rel="noopener">Внешний источник ↗</a>`:'UCF101 subset'}</td></tr>`).join('')||'<tr><td colspan="4"><div class="empty-inline">Нет подходящих видео. Измените фильтр или импортируйте набор.</div></td></tr>';
+  $('videoRows').innerHTML=items.slice(state.page*10,state.page*10+10).map(v=>`<tr><td><span class="filename" title="${esc(v.path)}">${esc(v.path)}</span><small>Группа ${esc(v.group)}</small></td><td>${esc(className(v.class))}</td><td>${pill('neutral',v.split==='val'?'validation':v.split)}</td><td>${String(v.source).startsWith('https://')?`<a href="${esc(v.source.replace('/resolve/','/blob/').split('#')[0])}" target="_blank" rel="noopener">Внешний источник ${svgIcon('external')}</a>`:'UCF101 subset'}</td></tr>`).join('')||'<tr><td colspan="4"><div class="empty-inline">Нет подходящих видео. Измените фильтр или импортируйте набор.</div></td></tr>';
   $('videoRange').textContent=items.length?`${state.page*10+1}–${Math.min(state.page*10+10,items.length)} из ${items.length}`:'0 видео';
   $('prevPage').disabled=state.page===0;$('nextPage').disabled=(state.page+1)*10>=items.length;
 }
@@ -110,7 +111,7 @@ function renderModels(){
   $('modelCards').innerHTML=state.models.map(m=>{
     const d=m.diagnostics,run=state.runs.find(r=>r.id===m.run_id)||state.runs.find(r=>r.model_id===m.id);
     const metric=d?(m.kind==='classifier'?`Validation: ${score(d.validation)}`:`MSE: ${fmt(d.initial_val_loss,6)} → ${fmt(d.best_val_loss,6)}`):'Метрики появятся после обучения';
-    return `<article class="model-item"><div class="section-heading"><h3>${esc(nameOf(m))}</h3>${pill(m.status)}</div><p>${esc(m.kind==='classifier'?'ResNet-18 + временная CNN · 10 действий':'Residual CNN · покадровая очистка')}</p><p>${esc(metric)}</p>${d?pill(d.decision,d.decision==='passed'?'Диагностика пройдена':'Диагностика не пройдена'):''}<div class="model-id" title="${esc(m.id)}">ID ${esc(m.id.slice(0,12))}</div>${run?`<button class="button secondary" data-open="${esc(run.id)}">Подробнее об обучении ↗</button>`:''}</article>`;
+    return `<article class="model-item"><div class="section-heading"><h3>${esc(nameOf(m))}</h3>${pill(m.status)}</div><p>${esc(m.kind==='classifier'?'ResNet-18 + временная CNN · 10 действий':'Residual CNN · покадровая очистка')}</p><p>${esc(metric)}</p>${d?pill(d.decision,d.decision==='passed'?'Диагностика пройдена':'Диагностика не пройдена'):''}<div class="model-id" title="${esc(m.id)}">ID ${esc(m.id.slice(0,12))}</div>${run?`<button class="button secondary" data-open="${esc(run.id)}">Подробнее об обучении ${svgIcon('arrow-right')}</button>`:''}</article>`;
   }).join('')||'<p class="empty-inline">Моделей пока нет. Импортируйте данные и обучите первую версию.</p>';
   const active=activeRun();$('trainingProgress').hidden=!active;
   if(active){const total=active.parameters?.epochs||1,epoch=active.epoch||0;$('trainingProgress').innerHTML=`<div class="section-heading"><h2>${esc(nameOf(modelById(active.model_id)))} · ${epoch>=total?'проверка диагностики':'обучение'}</h2>${pill(active.status)}</div><p class="small muted">Эпоха ${epoch} из ${total}. Validation проверяется отдельно от train.</p><div class="progress-track"><i style="width:${100*epoch/total}%"></i></div>${chart(active.history)}`;}
@@ -141,7 +142,7 @@ function renderHistory(){
   const runs=[...state.runs].reverse().filter(r=>(!kind||r.type===kind)&&`${r.id} ${runTitle(r)} ${r.protocol||''}`.toLowerCase().includes(query));
   $('historyRows').innerHTML=runs.map(r=>{
     const result=r.type==='training'?(r.diagnostics?statusNames[r.diagnostics.decision]:'Эпоха '+(r.epoch||0)):(r.adaptive?'Адаптивная атака':r.restored?'Класс восстановлен':r.attack_success?'Класс не восстановлен':r.clean?.correct&&!r.purified?.correct?'Ошибка после очистки':'Атака без успеха');
-    return `<tr><td><span class="filename">${esc(runTitle(r))}</span><small>${esc(r.id.slice(0,8))} · ${r.type==='training'?'обучение':esc(r.split||'—')}</small></td><td>${pill(r.status)}</td><td>${esc(result)}</td><td>${fmt(r.seconds)} с</td><td><div class="row-actions"><button data-open="${esc(r.id)}">Открыть</button><a href="/api/runs/${encodeURIComponent(r.id)}/report" title="Скачать HTML-отчёт">Отчёт ↗</a></div></td></tr>`;
+    return `<tr><td><span class="filename">${esc(runTitle(r))}</span><small>${esc(r.id.slice(0,8))} · ${r.type==='training'?'обучение':esc(r.split||'—')}</small></td><td>${pill(r.status)}</td><td>${esc(result)}</td><td>${fmt(r.seconds)} с</td><td><div class="row-actions"><button data-open="${esc(r.id)}">Открыть</button><a href="/api/runs/${encodeURIComponent(r.id)}/report" title="Скачать HTML-отчёт">Отчёт ${svgIcon('download')}</a></div></td></tr>`;
   }).join('')||'<tr><td colspan="5"><p class="empty-inline">Запусков не найдено. После обучения или сравнения они появятся здесь.</p></td></tr>';
 }
 async function refresh(){
@@ -181,7 +182,7 @@ function renderResult(r){
   }).join('');
   $('playback').hidden=!r.previews;
   if(r.previews){$('frame').max=r.previews.clean.length-1;drawFrame();}
-  $('playPause').textContent=state.playing?'Ⅱ':'▷';
+  $('playPause').innerHTML=svgIcon(state.playing?'pause':'play');
   $('resultMetrics').innerHTML=stat('PSNR, дБ',`${fmt(r.attacked_quality?.psnr_db)} → ${fmt(r.purified_quality?.psnr_db)}`,'После атаки → после очистки')+stat('Фактический L∞',fmt(r.linf,5),'Изменение атакованного входа')+stat('Время обработки',`${fmt(r.seconds)} с`,'Один клип, один шаг атаки')+stat('Бюджет атаки',`${fmt(r.epsilon*255,1)} / 255`,'EOT 1 · voting 1');
 }
 async function openRun(id){
@@ -209,8 +210,8 @@ $('prevPage').onclick=()=>{state.page--;renderVideos();};$('nextPage').onclick=(
 $('experimentClass').onchange=renderOptions;$('experimentSplit').onchange=renderOptions;
 $('classifier').onchange=renderOptions;$('purifier').onchange=renderControls;$('video').onchange=renderControls;
 $('epsilon').oninput=()=>$('epsilonValue').textContent=$('epsilon').value+' / 255';
-$('playPause').onclick=()=>{state.playing=!state.playing;$('playPause').textContent=state.playing?'Ⅱ':'▷';};
-$('frame').oninput=()=>{state.playing=false;$('playPause').textContent='▷';state.frame=Number($('frame').value);drawFrame();};
+$('playPause').onclick=()=>{state.playing=!state.playing;$('playPause').innerHTML=svgIcon(state.playing?'pause':'play');};
+$('frame').oninput=()=>{state.playing=false;$('playPause').innerHTML=svgIcon('play');state.frame=Number($('frame').value);drawFrame();};
 $('closeDialog').onclick=()=>$('runDialog').close();$('runDialog').onclick=e=>{if(e.target===$('runDialog')){const r=$('runDialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('runDialog').close();}};
 action('collect',async()=>{const r=await api('collect',{});toast(r.added?`Импортировано клипов: ${r.added}.`:'Набор уже загружен, дубликатов нет.');await refresh();});
 action('importRemote',async()=>{const r=await api('collect/remote',{source_id:$('source').value});toast(r.added?'Клип загружен из внешнего источника.':'Этот клип уже есть в хранилище.');await refresh();});
