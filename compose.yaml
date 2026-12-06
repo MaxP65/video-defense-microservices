@@ -21,7 +21,7 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./logs:/app/logs
-      - storage:/app/data/storage
+      - storage-v2:/app/data/storage
   collector:
     <<: *service
     build:
@@ -30,7 +30,7 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./logs:/app/logs
-      - ./data/source:/app/data/source:ro
+      - ./data/source-v2:/app/data/source-v2:ro
     depends_on:
       storage:
         condition: service_healthy
@@ -66,4 +66,4 @@ services:
         condition: service_healthy
 
 volumes:
-  storage:
+  storage-v2:

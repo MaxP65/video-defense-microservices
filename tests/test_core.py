@@ -12,6 +12,8 @@ from torch.nn import functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ml.models import Classifier, Purifier, fgsm
 
+torch.set_num_threads(2)
+
 
 def test_fgsm_uses_real_gradient_and_respects_budget():
     torch.manual_seed(7)
@@ -84,3 +86,54 @@ def test_real_dataset_has_disjoint_groups_and_files():
     for a, b in [("train", "val"), ("train", "test"), ("val", "test")]:
         assert not groups[a] & groups[b]
         assert not hashes[a] & hashes[b]
+
+
+def test_preview_contains_real_model_resolution():
+    import base64
+    import cv2
+    import numpy as np
+    from common import CONFIG
+    from ml.video import preview
+
+    clip = torch.rand(
+        3, CONFIG["ml"]["frames"], CONFIG["ml"]["height"], CONFIG["ml"]["size"]
+    )
+    frames = preview(clip)
+    assert len(frames) == CONFIG["ml"]["frames"]
+    encoded = base64.b64decode(frames[0].split(",", 1)[1])
+    decoded = cv2.imdecode(np.frombuffer(encoded, dtype=np.uint8), cv2.IMREAD_COLOR)
+    assert decoded.shape == (168, 224, 3)
+    expected = (clip[:, 0].permute(1, 2, 0).numpy() * 255).round().astype("uint8")
+    assert np.array_equal(cv2.cvtColor(decoded, cv2.COLOR_BGR2RGB), expected)
+
+
+def test_frozen_backbone_caching_matches_input_path():
+    torch.manual_seed(42)
+    model = Classifier(10).train()
+    x = torch.rand(2, 3, 4, 32, 32)
+    with torch.no_grad():
+        features = model.encode(x)
+    loss = F.cross_entropy(model.classify(features), torch.tensor([0, 1]))
+    loss.backward()
+    assert all(p.grad is None for p in model.features.parameters())
+    assert all(
+        p.grad is not None and torch.isfinite(p.grad).all()
+        for p in model.temporal.parameters()
+    )
+    assert torch.allclose(model(x), model.classify(features))
+    assert not model.features.training
+
+
+def test_avi_sampling_uses_decoded_length():
+    from common import CONFIG
+    from ml.video import read_clip
+
+    root = Path(CONFIG["collector"]["source"])
+    names = ["v_Diving_g03_c03.avi", "v_HorseRiding_g15_c01.avi"]
+    if not all((root / name).exists() for name in names):
+        pytest.skip("prepare the curated UCF101 subset first")
+    for name in names:
+        clip = read_clip((root / name).read_bytes())
+        assert clip.shape == (3, 8, 168, 224)
+        assert torch.isfinite(clip).all()
+        assert not torch.equal(clip[:, 0], clip[:, -1])

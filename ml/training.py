@@ -14,16 +14,18 @@ from ml.video import dataset
 
 def fingerprint():
     digest = hashlib.sha256()
-    for path in sorted(Path(".").glob("**/*.py")):
-        if not any(part.startswith(".") for part in path.parts):
-            digest.update(str(path).encode())
-            digest.update(path.read_bytes())
+    paths = [Path("common.py")]
+    for folder in ("collector", "storage", "ml", "master", "visualization", "scripts"):
+        paths.extend(Path(folder).rglob("*.py"))
+    for path in sorted(paths):
+        digest.update(path.as_posix().encode())
+        digest.update(path.read_bytes())
     return digest.hexdigest()
 
 
 def load_model(record, device):
     model = (
-        Classifier(len(CONFIG["ml"]["classes"]))
+        Classifier(len(record["classes"]), pretrained=not record.get("weights_file"))
         if record["kind"] == "classifier"
         else Purifier()
     )
@@ -38,26 +40,32 @@ def load_model(record, device):
 
 
 def metrics(classifier, x, y, purifier=None, reference=None):
+    correct, squared, motion = 0, 0.0, 0.0
+    batch_size = CONFIG["ml"]["batch_size"]
     with torch.no_grad():
-        output = purifier(x) if purifier is not None else x
-        result = {
-            "correct": int((classifier(output).argmax(1) == y).sum()),
-            "n": len(y),
-        }
-        result["accuracy"] = result["correct"] / result["n"]
-        if reference is not None:
-            mse = float(F.mse_loss(output, reference))
-            result.update(
-                mse=mse,
-                psnr_db=-10 * math.log10(max(mse, 1e-12)),
-                motion_error=float(
+        for start in range(0, len(y), batch_size):
+            end = start + batch_size
+            pixels = x[start:end]
+            output = purifier(pixels) if purifier is not None else pixels
+            correct += int((classifier(output).argmax(1) == y[start:end]).sum())
+            if reference is not None:
+                target = reference[start:end]
+                squared += float(F.mse_loss(output, target)) * len(pixels)
+                motion += float(
                     F.mse_loss(
                         output[:, :, 1:] - output[:, :, :-1],
-                        reference[:, :, 1:] - reference[:, :, :-1],
+                        target[:, :, 1:] - target[:, :, :-1],
                     )
-                ),
-            )
-        return result
+                ) * len(pixels)
+    result = {"correct": correct, "n": len(y), "accuracy": correct / len(y)}
+    if reference is not None:
+        mse = squared / len(y)
+        result.update(
+            mse=mse,
+            psnr_db=-10 * math.log10(max(mse, 1e-12)),
+            motion_error=motion / len(y),
+        )
+    return result
 
 
 def train(run, model_record, classifier_record=None):
@@ -75,6 +83,14 @@ def train(run, model_record, classifier_record=None):
         if device == "auto":
             device = "cpu"
         model = load_model(model_record, device)
+        pretrained_path = (
+            Path(torch.hub.get_dir()) / "checkpoints/resnet18-f37072fd.pth"
+        )
+        if model_record["kind"] == "classifier" and pretrained_path.exists():
+            run["pretrained_weights"] = {
+                "url": "https://download.pytorch.org/models/resnet18-f37072fd.pth",
+                "sha256": hashlib.sha256(pretrained_path.read_bytes()).hexdigest(),
+            }
         items = {split: records("videos", split=split) for split in ("train", "val")}
         if any(not values for values in items.values()):
             raise ValueError("collect nonempty train and val splits first")
@@ -90,6 +106,13 @@ def train(run, model_record, classifier_record=None):
             code_sha256=fingerprint(),
             device=device,
             config=settings,
+            model_architecture="resnet18-temporal"
+            if model_record["kind"] == "classifier"
+            else "residual32",
+            initialization="ImageNet1K V1; frozen ResNet18"
+            if model_record["kind"] == "classifier"
+            else "seeded residual; identity output",
+            environment={"torch": str(torch.__version__), "cuda": torch.version.cuda},
             splits=items,
             attack={
                 "method": "untargeted FGSM",
@@ -114,19 +137,43 @@ def train(run, model_record, classifier_record=None):
             val_x = fgsm(classifier, val_x, val_y, settings["epsilon"])
             run["classifier_id"] = classifier_record["id"]
             run["classifier_weights_sha256"] = classifier_record["weights_sha256"]
-        optimizer = torch.optim.Adam(model.parameters(), lr=settings["learning_rate"])
+        if not classifier:
+            with torch.no_grad():
+                train_x = torch.cat(
+                    [model.encode(v) for v in train_x.split(settings["batch_size"])]
+                )
+                val_x = torch.cat(
+                    [model.encode(v) for v in val_x.split(settings["batch_size"])]
+                )
+        optimizer = torch.optim.Adam(
+            (p for p in model.parameters() if p.requires_grad),
+            lr=settings["learning_rate"],
+        )
 
         def loss_on(x, y, target):
             return (
                 F.mse_loss(model(x), target)
                 if classifier
-                else F.cross_entropy(model(x), y)
+                else F.cross_entropy(model.classify(x), y)
             )
+
+        def average_loss(x, y, target):
+            return sum(
+                float(
+                    loss_on(
+                        x[i : i + settings["batch_size"]],
+                        y[i : i + settings["batch_size"]],
+                        target[i : i + settings["batch_size"]],
+                    )
+                )
+                * len(y[i : i + settings["batch_size"]])
+                for i in range(0, len(y), settings["batch_size"])
+            ) / len(y)
 
         model.eval()
         with torch.no_grad():
-            initial_loss = float(loss_on(val_x, val_y, val_target))
-            initial_train_loss = float(loss_on(train_x, train_y, target_x))
+            initial_loss = average_loss(val_x, val_y, val_target)
+            initial_train_loss = average_loss(train_x, train_y, target_x)
         history = []
         best_loss = initial_loss
         best_state = {
@@ -155,7 +202,7 @@ def train(run, model_record, classifier_record=None):
                 total += float(loss.detach()) * len(batch)
             model.eval()
             with torch.no_grad():
-                val_loss = float(loss_on(val_x, val_y, val_target))
+                val_loss = average_loss(val_x, val_y, val_target)
             history.append(
                 {
                     "epoch": epoch + 1,
@@ -241,8 +288,17 @@ def train(run, model_record, classifier_record=None):
             diagnosis["classifier_second_derivative_finite"] = bool(
                 torch.isfinite(second).all()
             )
-            probe_loss = F.mse_loss(model(val_x), val_target)
-            val_gradients = torch.autograd.grad(probe_loss, tuple(model.parameters()))
+            val_gradients = [torch.zeros_like(p) for p in model.parameters()]
+            for i in range(0, len(val_y), settings["batch_size"]):
+                end = i + settings["batch_size"]
+                probe_loss = F.mse_loss(model(val_x[i:end]), val_target[i:end])
+                gradients_batch = torch.autograd.grad(
+                    probe_loss, tuple(model.parameters())
+                )
+                for total, gradient_batch in zip(val_gradients, gradients_batch):
+                    total.add_(
+                        gradient_batch.detach(), alpha=len(val_y[i:end]) / len(val_y)
+                    )
             diagnosis["validation_gradient_norms"] = {
                 name: float(g.norm())
                 for (name, _), g in zip(model.named_parameters(), val_gradients)
@@ -261,9 +317,11 @@ def train(run, model_record, classifier_record=None):
                 and float(gradient.norm()) > 0
             )
         else:
-            normal = metrics(model, val_x, val_y)
-            reversed_time = metrics(model, val_x.flip(2), val_y)
-            repeated_frame = metrics(model, val_x[:, :, :1].expand_as(val_x), val_y)
+            normal = metrics(model, val_target, val_y)
+            reversed_time = metrics(model, val_target.flip(2), val_y)
+            repeated_frame = metrics(
+                model, val_target[:, :, :1].expand_as(val_target), val_y
+            )
             diagnosis.update(
                 validation=normal,
                 reversed_time=reversed_time,

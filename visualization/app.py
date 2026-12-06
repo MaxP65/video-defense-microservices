@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 from fastapi import HTTPException, Request
@@ -13,7 +14,13 @@ app.mount("/assets", StaticFiles(directory="visualization/static"), name="assets
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return Path("visualization/index.html").read_text("utf-8")
+    html = Path("visualization/index.html").read_text("utf-8")
+    for name in ("style.css", "app.js"):
+        version = hashlib.sha256(
+            Path("visualization/static", name).read_bytes()
+        ).hexdigest()[:10]
+        html = html.replace(f"/assets/{name}", f"/assets/{name}?v={version}")
+    return html
 
 
 @app.api_route("/api/{path:path}", methods=["GET", "POST"])

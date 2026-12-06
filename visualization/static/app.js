@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (value, digits=2) => Number.isFinite(value) ? value.toLocaleString('ru-RU', {maximumFractionDigits:digits}) : '—';
-const labels = {ApplyEyeMakeup:'Макияж', BabyCrawling:'Ползание ребёнка', BasketballDunk:'Бросок в кольцо'};
+const labels = {BasketballDunk:'Бросок в кольцо', Biking:'Езда на велосипеде', Diving:'Прыжки в воду', HorseRiding:'Верховая езда', PlayingGuitar:'Игра на гитаре', PlayingPiano:'Игра на пианино', SkateBoarding:'Скейтбординг', Skiing:'Катание на лыжах', Surfing:'Сёрфинг', BrushingTeeth:'Чистка зубов'};
 const kindName = kind => kind === 'classifier' ? 'Классификатор' : 'Очиститель';
 const className = value => labels[value] || value || '—';
 const statusNames = {created:'Создана',training:'Обучение',queued:'В очереди',running:'Выполняется',completed:'Завершён',trained:'Обучена',failed:'Ошибка',interrupted:'Прерван',passed:'Проверено',inconclusive:'Неопределённо'};
@@ -76,7 +76,7 @@ function renderOverview(){
   const healthy=Object.values(state.services).filter(s=>s.status==='ok').length;
   const trained=state.models.filter(m=>m.status==='trained');
   const experiments=state.runs.filter(r=>r.type==='experiment');
-  $('stats').innerHTML=stat('Видеоклипы',state.videos.length,'3 действия · train / val / test','▤')+stat('Обученные модели',trained.length,'Классификаторы и очистители','◇')+stat('Эксперименты',experiments.length,'Сохранены в истории','▷')+stat('Сервисы онлайн',`${healthy} / 5`,'Независимые Docker-контейнеры','◫');
+  $('stats').innerHTML=stat('Видеоклипы',state.videos.length,`${state.settings.classes?.length||10} действий · train / val / test`,'▤')+stat('Обученные модели',trained.length,'Классификаторы и очистители','◇')+stat('Эксперименты',experiments.length,'Сохранены в истории','▷')+stat('Сервисы онлайн',`${healthy} / 5`,'Независимые Docker-контейнеры','◫');
   const steps=[['Данные подготовлены',`${state.videos.length} клипов в хранилище`,'data',state.videos.some(v=>v.split==='train')&&state.videos.some(v=>v.split==='val')],['Классификатор обучен','Определение действия в клипе','models',trained.some(m=>m.kind==='classifier')],['Очиститель обучен','Восстановление кадров после FGSM','models',trained.some(m=>m.kind==='purifier')]];
   $('readiness').innerHTML=steps.map(([title,note,go,done],i)=>`<div class="readiness-step"><span class="step-number ${done?'done':''}">${done?'✓':'0'+(i+1)}</span><div><h3>${title}</h3><p>${esc(note)}</p></div><a href="#${go}" aria-label="${esc(title)}">↗</a></div>`).join('');
   const recent=[...state.runs].reverse().slice(0,4);
@@ -85,27 +85,32 @@ function renderOverview(){
   $('services').innerHTML=Object.entries(names).map(([id,title])=>`<div class="service-row"><span>${title}</span><span>${state.services[id]?.status==='ok'?'● Работает':'○ Недоступен'}</span></div>`).join('');
   $('connection').innerHTML=`<span class="live-dot ${healthy<5?'bad':''}"></span><span>Сервисы ${healthy}/5</span>`;
 }
+function renderClasses(){
+  const classes=state.settings.classes||[];
+  for(const id of ['classFilter','experimentClass'])options(id,[{id:'',title:'Все действия'},...classes.map(c=>({id:c,title:className(c)}))],v=>v.title);
+  $('classList').innerHTML=classes.map(c=>`<span class="pill neutral">${esc(className(c))}</span>`).join('');
+}
 function renderVideos(){
-  const query=$('videoSearch').value.toLowerCase(),split=$('splitFilter').value;
-  const items=state.videos.filter(v=>(!split||v.split===split)&&`${v.path} ${v.class} ${className(v.class)}`.toLowerCase().includes(query));
+  const query=$('videoSearch').value.toLowerCase(),split=$('splitFilter').value,action=$('classFilter').value;
+  const items=state.videos.filter(v=>(!split||v.split===split)&&(!action||v.class===action)&&`${v.path} ${v.class} ${className(v.class)}`.toLowerCase().includes(query));
   state.page=Math.max(0,Math.min(state.page,Math.ceil(items.length/10)-1));
   $('videoCount').textContent=state.videos.length;
   $('splitCounts').textContent=['train','val','test'].map(s=>`${s}: ${state.videos.filter(v=>v.split===s).length}`).join(' · ');
-  $('videoRows').innerHTML=items.slice(state.page*10,state.page*10+10).map(v=>`<tr><td><span class="filename" title="${esc(v.path)}">${esc(v.path)}</span><small>Группа ${esc(v.group)}</small></td><td>${esc(className(v.class))}</td><td>${pill('neutral',v.split==='val'?'validation':v.split)}</td><td>${String(v.source).startsWith('https://')?`<a href="${esc(v.source)}" target="_blank" rel="noopener">Внешний источник ↗</a>`:'UCF101 subset'}</td></tr>`).join('')||'<tr><td colspan="4"><div class="empty-inline">Нет подходящих видео. Измените фильтр или импортируйте набор.</div></td></tr>';
+  $('videoRows').innerHTML=items.slice(state.page*10,state.page*10+10).map(v=>`<tr><td><span class="filename" title="${esc(v.path)}">${esc(v.path)}</span><small>Группа ${esc(v.group)}</small></td><td>${esc(className(v.class))}</td><td>${pill('neutral',v.split==='val'?'validation':v.split)}</td><td>${String(v.source).startsWith('https://')?`<a href="${esc(v.source.replace('/resolve/','/blob/').split('#')[0])}" target="_blank" rel="noopener">Внешний источник ↗</a>`:'UCF101 subset'}</td></tr>`).join('')||'<tr><td colspan="4"><div class="empty-inline">Нет подходящих видео. Измените фильтр или импортируйте набор.</div></td></tr>';
   $('videoRange').textContent=items.length?`${state.page*10+1}–${Math.min(state.page*10+10,items.length)} из ${items.length}`:'0 видео';
   $('prevPage').disabled=state.page===0;$('nextPage').disabled=(state.page+1)*10>=items.length;
 }
 function chart(history){
   if(!history?.length)return '<div class="empty-inline">График появится после первой эпохи.</div>';
   const top=Math.max(...history.flatMap(r=>[r.train_loss,r.val_loss]),1e-12);
-  const series=[['train_loss','#157766'],['val_loss','#b99046']].map(([key,color])=>`<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${history.map((r,i)=>`${30+i*560/Math.max(history.length-1,1)},${138-r[key]/top*115}`).join(' ')}"/>`).join('');
+  const series=[['train_loss','#0f609b'],['val_loss','#00a4bd']].map(([key,color])=>`<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${history.map((r,i)=>`${30+i*560/Math.max(history.length-1,1)},${138-r[key]/top*115}`).join(' ')}"/>`).join('');
   return `<svg class="loss-chart" viewBox="0 0 620 165" role="img" aria-label="Train и validation loss по эпохам"><path d="M30 15V138H600" fill="none" stroke="#e0e6dc"/>${series}<g fill="#8b988d" font-size="10"><text x="30" y="160">Эпоха 1</text><text x="545" y="160">${history.length}</text><text x="30" y="12">${esc(fmt(top,4))}</text></g></svg><div class="chart-legend"><span><b></b>Train loss</span><span><b></b>Validation loss</span></div>`;
 }
 function renderModels(){
   $('modelCards').innerHTML=state.models.map(m=>{
     const d=m.diagnostics,run=state.runs.find(r=>r.id===m.run_id)||state.runs.find(r=>r.model_id===m.id);
     const metric=d?(m.kind==='classifier'?`Validation: ${score(d.validation)}`:`MSE: ${fmt(d.initial_val_loss,6)} → ${fmt(d.best_val_loss,6)}`):'Метрики появятся после обучения';
-    return `<article class="model-item"><div class="section-heading"><h3>${esc(nameOf(m))}</h3>${pill(m.status)}</div><p>${esc(m.kind==='classifier'?'3D CNN · 3 действия':'Residual CNN · покадровая очистка')}</p><p>${esc(metric)}</p>${d?pill(d.decision,d.decision==='passed'?'Диагностика пройдена':'Диагностика не пройдена'):''}<div class="model-id" title="${esc(m.id)}">ID ${esc(m.id.slice(0,12))}</div>${run?`<button class="button secondary" data-open="${esc(run.id)}">Подробнее об обучении ↗</button>`:''}</article>`;
+    return `<article class="model-item"><div class="section-heading"><h3>${esc(nameOf(m))}</h3>${pill(m.status)}</div><p>${esc(m.kind==='classifier'?'ResNet-18 + временная CNN · 10 действий':'Residual CNN · покадровая очистка')}</p><p>${esc(metric)}</p>${d?pill(d.decision,d.decision==='passed'?'Диагностика пройдена':'Диагностика не пройдена'):''}<div class="model-id" title="${esc(m.id)}">ID ${esc(m.id.slice(0,12))}</div>${run?`<button class="button secondary" data-open="${esc(run.id)}">Подробнее об обучении ↗</button>`:''}</article>`;
   }).join('')||'<p class="empty-inline">Моделей пока нет. Импортируйте данные и обучите первую версию.</p>';
   const active=activeRun();$('trainingProgress').hidden=!active;
   if(active){const total=active.parameters?.epochs||1,epoch=active.epoch||0;$('trainingProgress').innerHTML=`<div class="section-heading"><h2>${esc(nameOf(modelById(active.model_id)))} · ${epoch>=total?'проверка диагностики':'обучение'}</h2>${pill(active.status)}</div><p class="small muted">Эпоха ${epoch} из ${total}. Validation проверяется отдельно от train.</p><div class="progress-track"><i style="width:${100*epoch/total}%"></i></div>${chart(active.history)}`;}
@@ -115,7 +120,8 @@ function renderOptions(){
   options('classifier',classifiers,nameOf,'Сначала обучите классификатор');
   options('trainClassifierSelect',classifiers,nameOf,'Нет обученного классификатора');
   options('purifier',[...state.models].reverse().filter(m=>m.kind==='purifier'&&m.status==='trained'&&m.classifier_id===$('classifier').value),nameOf,'Нет очистителя для этой версии');
-  options('video',[...state.videos.filter(v=>v.split==='val'),...state.videos.filter(v=>v.split!=='val')],v=>`${className(v.class)} · ${v.split} · ${v.path}`,'Сначала импортируйте видео');
+  const clips=state.videos.filter(v=>v.split===$('experimentSplit').value&&(!$('experimentClass').value||v.class===$('experimentClass').value));
+  options('video',clips,v=>`${className(v.class)} · ${v.split} · ${v.path}`,'Сначала импортируйте видео');
   options('source',state.sources,v=>v.title,'Источники не настроены');
   renderControls();
 }
@@ -127,14 +133,14 @@ function renderControls(){
   $('trainClassifier').disabled=readonly||training||pending.size>0||!state.videos.some(v=>v.split==='train');
   $('trainPurifier').disabled=readonly||training||pending.size>0||!$('trainClassifierSelect').value;
   $('collect').disabled=readonly||pending.has('collect')||training;$('importRemote').disabled=readonly||pending.has('importRemote')||training||!$('source').value;
-  $('experimentHint').textContent=training?'Сейчас выполняется обучение. Сравнение станет доступно после его завершения.':!purifier?'Для сравнения нужны классификатор и обученный для него очиститель.':!admitted?'Диагностика не пройдена: доступны только технические примеры на validation, без адаптивной атаки.':`${state.settings.frames||8} кадров ${state.settings.size||48}×${state.settings.size||48} · ε ограничивает изменение пикселей. Один клип не является оценкой устойчивости на наборе.`;
+  $('experimentHint').textContent=training?'Сейчас выполняется обучение. Сравнение станет доступно после его завершения.':!purifier?'Для сравнения нужны классификатор и обученный для него очиститель.':!admitted?'Диагностика не пройдена: доступны только технические примеры на validation, без адаптивной атаки.':`${state.settings.frames||8} кадров ${state.settings.size||224}×${state.settings.height||168} · ε ограничивает изменение пикселей. Один клип не является оценкой устойчивости на наборе.`;
 }
 function runTitle(r){return r.type==='training'?nameOf(modelById(r.model_id)):`${className(r.true_class)} · ${r.adaptive?'adaptive FGSM':'FGSM'}`;}
 function renderHistory(){
   const query=$('historySearch').value.toLowerCase(),kind=$('historyFilter').value;
   const runs=[...state.runs].reverse().filter(r=>(!kind||r.type===kind)&&`${r.id} ${runTitle(r)} ${r.protocol||''}`.toLowerCase().includes(query));
   $('historyRows').innerHTML=runs.map(r=>{
-    const result=r.type==='training'?(r.diagnostics?statusNames[r.diagnostics.decision]:'Эпоха '+(r.epoch||0)):(r.adaptive?'Адаптивная атака':r.restored?'Класс восстановлен':r.attack_success?'Класс не восстановлен':'Атака без успеха');
+    const result=r.type==='training'?(r.diagnostics?statusNames[r.diagnostics.decision]:'Эпоха '+(r.epoch||0)):(r.adaptive?'Адаптивная атака':r.restored?'Класс восстановлен':r.attack_success?'Класс не восстановлен':r.clean?.correct&&!r.purified?.correct?'Ошибка после очистки':'Атака без успеха');
     return `<tr><td><span class="filename">${esc(runTitle(r))}</span><small>${esc(r.id.slice(0,8))} · ${r.type==='training'?'обучение':esc(r.split||'—')}</small></td><td>${pill(r.status)}</td><td>${esc(result)}</td><td>${fmt(r.seconds)} с</td><td><div class="row-actions"><button data-open="${esc(r.id)}">Открыть</button><a href="/api/runs/${encodeURIComponent(r.id)}/report" title="Скачать HTML-отчёт">Отчёт ↗</a></div></td></tr>`;
   }).join('')||'<tr><td colspan="5"><p class="empty-inline">Запусков не найдено. После обучения или сравнения они появятся здесь.</p></td></tr>';
 }
@@ -145,7 +151,7 @@ async function refresh(){
     Object.assign(state,{services:{...services,visualization:own},videos,models,runs,sources,settings});
     $('offline').hidden=true;
     $('apiDocs').href=`http://${location.hostname}:${settings.api_port}/docs`;
-    renderOverview();renderVideos();renderModels();renderOptions();renderHistory();
+    renderClasses();renderOverview();renderVideos();renderModels();renderOptions();renderHistory();
     $('updatedAt').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   }catch(error){$('offline').hidden=false;$('connection').innerHTML='<span class="live-dot bad"></span>Нет соединения';throw error;}finally{refreshing=false;}
 }
@@ -155,13 +161,18 @@ function drawFrame(){
   $('frame').value=state.frame;$('frameCount').textContent=`${state.frame+1} / ${previews.clean.length}`;
 }
 function renderResult(r){
+  $('experimentClass').value=r.true_class||'';$('experimentSplit').value=r.split||'val';
+  $('classifier').value=r.classifier_id;renderOptions();
+  $('purifier').value=r.purifier_id;$('video').value=r.video_id;
+  $('epsilon').value=Math.round(r.epsilon*255);$('epsilon').oninput();
+  $('adaptive').checked=Boolean(r.adaptive);renderControls();
   state.result=r;state.frame=0;state.playing=Boolean(r.previews)&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('experimentEmpty').hidden=true;$('experimentResult').hidden=false;
   $('resultProtocol').textContent=r.adaptive?'АДАПТИВНАЯ АТАКА / ЧЕРЕЗ ВСЮ ЦЕПОЧКУ':'FGSM / АТАКА НА КЛАССИФИКАТОР';
   $('resultTitle').textContent=className(r.true_class);
-  $('resultMeta').textContent=`${r.video_name||state.videos.find(v=>v.id===r.video_id)?.path||r.video_id} · ${r.split} · n=${r.n||1} · ${r.id.slice(0,8)}`;
+  $('resultMeta').textContent=`${r.video_name||state.videos.find(v=>v.id===r.video_id)?.path||r.video_id} · ${r.split} · ${r.resolution?.join('×')||'48×48'} · n=${r.n||1} · ${r.id.slice(0,8)}`;
   $('resultReport').href='/api/runs/'+encodeURIComponent(r.id)+'/report';
-  let notice=r.adaptive?(r.attack_success?'Адаптивная атака изменила предсказание защищённой цепочки.':'Адаптивная атака не была успешной на этом клипе.'):!r.clean.correct?'Исходное предсказание неверно: успех атаки и восстановление класса не оцениваются.':!r.attack_success?'Атака не изменила правильный класс.':r.restored?'После успешной атаки очиститель восстановил правильный класс.':'Атака изменила класс. Очиститель не восстановил правильное предсказание.';
+  let notice=r.adaptive?(r.attack_success?'Адаптивная атака изменила предсказание защищённой цепочки.':'Адаптивная атака не была успешной на этом клипе.'):!r.clean.correct?'Исходное предсказание неверно: успех атаки и восстановление класса не оцениваются.':!r.attack_success?(r.purified.correct?'Атака не изменила правильный класс.':'Атака не изменила правильный класс, но после очистки предсказание стало неверным.'):r.restored?'После успешной атаки очиститель восстановил правильный класс.':'Атака изменила класс. Очиститель не восстановил правильное предсказание.';
   $('resultNotice').textContent=notice+' Это результат одного клипа, а не доказательство общей устойчивости.';
   $('resultNotice').className='notice'+(r.attack_success&&!r.restored?' danger':'');
   $('comparison').innerHTML=[['clean','Исходное','01'],['attacked','Атака','02'],['purified','Очистка','03']].map(([key,label,index])=>{
@@ -192,9 +203,10 @@ async function train(kind){
 function action(id,fn){$(id).onclick=async()=>{if(pending.has(id))return;pending.add(id);$(id).disabled=true;$(id).classList.add('loading');try{await fn();}catch(e){toast(e.message||'Не удалось выполнить запрос.',true);}finally{pending.delete(id);$(id).classList.remove('loading');$(id).disabled=false;renderControls();}};}
 document.addEventListener('click',event=>{const go=event.target.closest('[data-go]'),open=event.target.closest('[data-open]');if(go)location.hash=go.dataset.go;if(open)openRun(open.dataset.open).catch(e=>toast(e.message,true));});
 window.addEventListener('hashchange',navigate);
-for(const id of ['videoSearch','splitFilter'])$(id).addEventListener('input',()=>{state.page=0;renderVideos();});
+for(const id of ['videoSearch','splitFilter','classFilter'])$(id).addEventListener('input',()=>{state.page=0;renderVideos();});
 for(const id of ['historySearch','historyFilter'])$(id).addEventListener('input',renderHistory);
 $('prevPage').onclick=()=>{state.page--;renderVideos();};$('nextPage').onclick=()=>{state.page++;renderVideos();};
+$('experimentClass').onchange=renderOptions;$('experimentSplit').onchange=renderOptions;
 $('classifier').onchange=renderOptions;$('purifier').onchange=renderControls;$('video').onchange=renderControls;
 $('epsilon').oninput=()=>$('epsilonValue').textContent=$('epsilon').value+' / 255';
 $('playPause').onclick=()=>{state.playing=!state.playing;$('playPause').textContent=state.playing?'Ⅱ':'▷';};

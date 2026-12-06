@@ -10,6 +10,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     os.chdir(root)
     original = Path("config/docker.toml").read_text("utf-8")
+    original = original.replace('root = "data/storage"', 'root = "data/storage-v2"')
     config = tomllib.loads(original)
     for service in config["services"]:
         original = original.replace(

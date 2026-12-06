@@ -14,21 +14,26 @@ def read_clip(content):
         path = Path(folder) / "video.avi"
         path.write_bytes(content)
         capture = cv2.VideoCapture(str(path))
-        count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
-        frames = []
+        decoded = []
         try:
-            for index in np.linspace(
-                0, max(count - 1, 0), CONFIG["ml"]["frames"]
-            ).astype(int):
-                capture.set(cv2.CAP_PROP_POS_FRAMES, int(index))
+            while True:
                 ok, frame = capture.read()
                 if not ok:
-                    raise ValueError("cannot decode video")
+                    break
                 frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                size = CONFIG["ml"]["size"]
-                frames.append(cv2.resize(frame, (size, size)))
+                decoded.append(
+                    cv2.resize(
+                        frame,
+                        (CONFIG["ml"]["size"], CONFIG["ml"]["height"]),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                )
         finally:
             capture.release()
+        if len(decoded) < CONFIG["ml"]["frames"]:
+            raise ValueError("video contains too few decodable frames")
+        indices = np.linspace(0, len(decoded) - 1, CONFIG["ml"]["frames"]).astype(int)
+        frames = [decoded[i] for i in indices]
     return torch.from_numpy(np.stack(frames)).permute(3, 0, 1, 2).float() / 255
 
 

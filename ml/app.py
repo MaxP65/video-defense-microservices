@@ -73,6 +73,10 @@ def create_model(body: ModelRequest):
             "name": f"{title} {version:02}",
             "status": "created",
             "classes": CONFIG["ml"]["classes"],
+            "resolution": [CONFIG["ml"]["size"], CONFIG["ml"]["height"]],
+            "architecture": "resnet18-temporal"
+            if body.kind == "classifier"
+            else "residual32",
         },
     )
 
@@ -158,7 +162,7 @@ def experiment(body: ExperimentRequest):
         with torch.no_grad():
             probabilities = classifier(pixels).softmax(1)[0]
         return {
-            "class": CONFIG["ml"]["classes"][int(probabilities.argmax())],
+            "class": classifier_record["classes"][int(probabilities.argmax())],
             "confidence": float(probabilities.max()),
             "correct": bool(int(probabilities.argmax()) == int(y[0])),
         }
@@ -171,6 +175,7 @@ def experiment(body: ExperimentRequest):
         "true_class": video["class"],
         "video_name": video["path"],
         "n": 1,
+        "resolution": [CONFIG["ml"]["size"], CONFIG["ml"]["height"]],
         "protocol": "adaptive FGSM"
         if body.adaptive
         else "classifier-only FGSM; technical demo",

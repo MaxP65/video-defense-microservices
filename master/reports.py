@@ -28,7 +28,7 @@ def loss_chart(history):
         return "<p>График недоступен: некорректные значения loss.</p>"
     top = max(max(values), 1e-12)
     paths = []
-    for key, color in (("train_loss", "#0f766e"), ("val_loss", "#ca8a04")):
+    for key, color in (("train_loss", "#0f609b"), ("val_loss", "#00a4bd")):
         points = " ".join(
             f"{30 + i * 570 / max(len(history) - 1, 1):.2f},{160 - 130 * row[key] / top:.2f}"
             for i, row in enumerate(history)
@@ -36,7 +36,7 @@ def loss_chart(history):
         paths.append(
             f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5"/>'
         )
-    return f'<h2>Обучение</h2><p>Зелёный: train · охра: validation. Ось X — эпохи, Y — loss.</p><svg viewBox="0 0 640 185" role="img" aria-label="График loss"><path d="M30 20V160H610" fill="none" stroke="#cbd5e1"/>{"".join(paths)}<text x="30" y="180">1</text><text x="570" y="180">{len(history)}</text><text x="30" y="16">{number(top)}</text></svg>'
+    return f'<h2>Обучение</h2><p>Синий: train · голубой: validation. Ось X — эпохи, Y — loss.</p><svg viewBox="0 0 640 185" role="img" aria-label="График loss"><path d="M30 20V160H610" fill="none" stroke="#cbd5e1"/>{"".join(paths)}<text x="30" y="180">1</text><text x="570" y="180">{len(history)}</text><text x="30" y="16">{number(top)}</text></svg>'
 
 
 def render_report(run):
@@ -128,9 +128,9 @@ def render_report(run):
     metadata = {k: v for k, v in run.items() if k != "previews"}
     raw = escape(json.dumps(metadata, ensure_ascii=False, indent=2))
     return f"""<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VCR Lab · {title}</title><style>
-body{{font:15px/1.6 system-ui,sans-serif;color:#1c3038;max-width:900px;margin:48px auto;padding:0 24px}}h1{{font-size:30px;line-height:1.2}}h2{{font-size:20px;margin-top:30px}}.brand{{color:#0f766e;font-weight:700;letter-spacing:2px}}table{{border-collapse:collapse;width:100%}}th,td{{padding:10px 12px;border-bottom:1px solid #e2e8e8;text-align:left;overflow-wrap:anywhere}}th{{width:40%;font-weight:500;color:#647478}}.note{{padding:16px;background:#f2f6f5;border-left:3px solid #0f766e}}.frames{{display:flex;gap:16px}}figure{{margin:20px 0;flex:1}}img{{width:100%;border-radius:8px}}figcaption{{color:#647478}}pre{{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9f8;padding:16px}}svg{{width:100%;max-height:240px}}@media print{{body{{margin:15px;font-size:11px}}pre{{font-size:8px}}.note,tr{{break-inside:avoid}}}}@media(max-width:600px){{body{{margin:24px auto}}.frames{{gap:8px}}}}
-</style><p class="brand">VCR / LAB</p><h1>{title}</h1><p>Отчёт о сохранённом запуске. Расчёты при открытии отчёта не повторяются.</p><table>{table}</table>
+<title>VCR-Bench Lab · {title}</title><style>
+body{{font:15px/1.6 system-ui,sans-serif;color:#1c3038;max-width:900px;margin:48px auto;padding:0 24px}}h1{{font-size:30px;line-height:1.2}}h2{{font-size:20px;margin-top:30px}}.brand{{color:#0f609b;font-weight:700;letter-spacing:2px}}table{{border-collapse:collapse;width:100%}}th,td{{padding:10px 12px;border-bottom:1px solid #e2e8e8;text-align:left;overflow-wrap:anywhere}}th{{width:40%;font-weight:500;color:#647478}}.note{{padding:16px;background:#f2f6f5;border-left:3px solid #0f609b}}.frames{{display:flex;gap:16px}}figure{{margin:20px 0;flex:1}}img{{width:100%;border-radius:8px}}figcaption{{color:#647478}}pre{{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9f8;padding:16px}}svg{{width:100%;max-height:240px}}@media print{{body{{margin:15px;font-size:11px}}pre{{font-size:8px}}.note,tr{{break-inside:avoid}}}}@media(max-width:600px){{body{{margin:24px auto}}.frames{{gap:8px}}}}
+</style><p class="brand">VCR-Bench / Lab</p><h1>{title}</h1><p>Отчёт о сохранённом запуске. Расчёты при открытии отчёта не повторяются.</p><table>{table}</table>
 <div class="frames">{"".join(previews)}</div>{loss_chart(run.get("history", []))}
 <p class="note">Диагностика обучения и одиночный FGSM-пример не подтверждают общую устойчивость. Classifier-only и adaptive — разные протоколы. Успех обычной атаки считается только для исходно верного предсказания; adaptive — по всей цепочке с очистителем. Шаги, EOT, voting, split и знаменатели записаны ниже. Если запуск не завершён, результаты частичные.</p>
 <h2>Параметры и воспроизводимость</h2><p>Конфигурация, история, seed, split, нормы градиентов и хеши приведены в сохранённых данных запуска. Для старых записей некоторые поля могут отсутствовать.</p><pre>{raw}</pre></html>"""

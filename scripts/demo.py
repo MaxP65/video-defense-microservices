@@ -12,7 +12,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--epochs", type=int, default=40)
 parser.add_argument("--output", type=Path, default=Path("artifacts"))
 args = parser.parse_args()
-config = tomllib.loads(Path("config/docker.toml").read_text("utf-8"))
+config = tomllib.loads(
+    Path(os.getenv("VCR_CONFIG", "config/docker.toml")).read_text("utf-8")
+)
 client = httpx.Client(
     base_url=f"http://127.0.0.1:{config['ports']['master']}", timeout=120
 )
@@ -44,7 +46,7 @@ def training(kind, classifier_id=None):
                 json.dumps(current, indent=2), "utf-8"
             )
             if current["status"] != "completed":
-                raise RuntimeError(current)
+                raise RuntimeError(f"{kind}: {current.get('error', current['status'])}")
             print(kind, json.dumps(current["diagnostics"], indent=2), flush=True)
             return model["id"]
         time.sleep(2)

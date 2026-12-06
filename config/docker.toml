@@ -13,10 +13,10 @@ visualization = 8760
 
 [storage]
 root = "data/storage"
-max_file_mb = 30
+max_file_mb = 64
 
 [collector]
-source = "data/source"
+source = "data/source-v2"
 
 [[collector.sources]]
 id = "basketball"
@@ -27,21 +27,13 @@ class = "BasketballDunk"
 group = "BasketballDunk_g14"
 split = "val"
 
-[[collector.sources]]
-id = "crawling"
-title = "Ползание ребёнка · Hugging Face"
-url = "https://huggingface.co/datasets/sayakpaul/ucf101-subset/resolve/main/v_BabyCrawling_g19_c02.avi"
-filename = "v_BabyCrawling_g19_c02.avi"
-class = "BabyCrawling"
-group = "BabyCrawling_g19"
-split = "train"
-
 [ml]
-classes = ["ApplyEyeMakeup", "BabyCrawling", "BasketballDunk"]
+classes = ["BasketballDunk", "Biking", "Diving", "HorseRiding", "PlayingGuitar", "PlayingPiano", "SkateBoarding", "Skiing", "Surfing", "BrushingTeeth"]
 frames = 8
-size = 48
+size = 224
+height = 168
 epochs = 40
-batch_size = 6
+batch_size = 4
 learning_rate = 0.001
 epsilon = 0.03137254901960784
 seed = 42
@@ -51,8 +43,9 @@ min_classifier_accuracy = 0.5
 min_mse_improvement = 0.01
 
 [dataset]
-url = "https://huggingface.co/datasets/sayakpaul/ucf101-subset/resolve/main/UCF101_subset.tar.gz"
-sha256 = "e9fcc76af48d320be88c5265f2e0576ecd615956976f6ce4742fdf2b042b71eb"
+url = "https://huggingface.co/datasets/quchenyuan/UCF101-ZIP/resolve/04d4e5ca1dc93606cb58752b0c08331e598743a4/UCF-101.zip"
+archive_bytes = 6957373664
+archive_sha256 = "eb77e54dfafd9c77e7b086f5e5ef7738cabd16a701b3f5c301a1f6c81fc4756e"
 train_per_class = 12
 val_per_class = 6
 test_per_class = 6
