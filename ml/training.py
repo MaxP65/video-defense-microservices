@@ -10,6 +10,7 @@ from torch.nn import functional as F
 from common import CONFIG, call, records, save
 from ml.models import Classifier, Purifier, fgsm
 from ml.video import dataset
+from ml.denoiser import VideoPurifier
 
 
 def fingerprint():
@@ -27,6 +28,8 @@ def load_model(record, device):
     model = (
         Classifier(len(record["classes"]), pretrained=not record.get("weights_file"))
         if record["kind"] == "classifier"
+        else VideoPurifier(record.get("noise_sigma", 10))
+        if record.get("architecture") == "fastdvdnet"
         else Purifier()
     )
     if record.get("weights_file"):
@@ -69,6 +72,10 @@ def metrics(classifier, x, y, purifier=None, reference=None):
 
 
 def train(run, model_record, classifier_record=None):
+    if model_record.get("architecture") == "fastdvdnet":
+        from ml.preparation import prepare
+
+        return prepare(run, model_record, classifier_record)
     started = time.monotonic()
     model_id = model_record["id"]
     try:
@@ -124,8 +131,12 @@ def train(run, model_record, classifier_record=None):
             protocol="training diagnostics; validation only; not a robustness evaluation",
         )
         save("runs", run, run["id"])
-        train_x, train_y = dataset(items["train"], device)
-        val_x, val_y = dataset(items["val"], device)
+        train_x, train_y = dataset(
+            items["train"], device, model_record.get("sampling", "uniform")
+        )
+        val_x, val_y = dataset(
+            items["val"], device, model_record.get("sampling", "uniform")
+        )
         target_x = train_x
         val_target = val_x
         classifier = None

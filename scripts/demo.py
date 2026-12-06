@@ -10,6 +10,8 @@ import httpx
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--epochs", type=int, default=40)
+parser.add_argument("--classifier-id")
+parser.add_argument("--noise-sigma", type=float, default=5)
 parser.add_argument("--output", type=Path, default=Path("artifacts"))
 args = parser.parse_args()
 config = tomllib.loads(
@@ -31,7 +33,11 @@ def training(kind, classifier_id=None):
     run = request(
         "POST",
         f"/models/{model['id']}/train",
-        json={"epochs": args.epochs, "classifier_id": classifier_id},
+        json={
+            "epochs": args.epochs,
+            "classifier_id": classifier_id,
+            "noise_sigma": args.noise_sigma,
+        },
     )
     deadline = time.monotonic() + 1800
     last_epoch = None
@@ -63,7 +69,7 @@ if __name__ == "__main__":
         },
     )
     print(request("POST", "/collect"), flush=True)
-    classifier_id = training("classifier")
+    classifier_id = args.classifier_id or training("classifier")
     purifier_id = training("purifier", classifier_id)
     videos = request("GET", "/videos")
     video = next(v for v in videos if v["split"] == "val")

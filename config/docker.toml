@@ -30,6 +30,8 @@ split = "val"
 [ml]
 classes = ["BasketballDunk", "Biking", "Diving", "HorseRiding", "PlayingGuitar", "PlayingPiano", "SkateBoarding", "Skiing", "Surfing", "BrushingTeeth"]
 frames = 8
+sampling = "contiguous"
+noise_sigma = 5
 size = 224
 height = 168
 epochs = 40

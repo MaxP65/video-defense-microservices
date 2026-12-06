@@ -41,12 +41,22 @@ def loss_chart(history):
 
 def render_report(run):
     title = (
-        "Обучение модели" if run.get("type") == "training" else "Атака и очистка видео"
+        "Подготовка FastDVDnet"
+        if run.get("type") == "preparation"
+        else "Обучение модели"
+        if run.get("type") in {"training", "preparation"}
+        else "Атака и очистка видео"
     )
     rows = []
-    if run.get("type") == "training":
+    if run.get("type") in {"training", "preparation"}:
         diagnosis = run.get("diagnostics", {})
         rows = [
+            (
+                "Подготовка",
+                "Готовый FastDVDnet; без оптимизатора"
+                if run.get("type") == "preparation"
+                else "Обучение",
+            ),
             ("Решение диагностики", diagnosis.get("decision", "ещё не принято")),
             (
                 "Эпохи",
@@ -57,6 +67,23 @@ def render_report(run):
                 f"{number(diagnosis.get('initial_val_loss'), 6)} / {number(diagnosis.get('best_val_loss'), 6)}",
             ),
         ]
+        if run.get("type") == "preparation":
+            rows = [
+                row
+                for row in rows
+                if row[0] not in {"Эпохи", "Validation loss до / после"}
+            ]
+        if "gaussian_purified" in diagnosis:
+            rows.extend(
+                [
+                    ("Уровень подавления", f"{run.get('noise_sigma')} / 255"),
+                    (
+                        "PSNR Gaussian до / после",
+                        f"{number(diagnosis['gaussian_baseline']['psnr_db'], 2)} / {number(diagnosis['gaussian_purified']['psnr_db'], 2)} дБ",
+                    ),
+                    ("Временной контекст", diagnosis.get("temporal_context")),
+                ]
+            )
         if "clean" in diagnosis:
             for key, label in (
                 ("clean", "Исходные клипы"),
@@ -132,5 +159,5 @@ def render_report(run):
 body{{font:15px/1.6 system-ui,sans-serif;color:#1c3038;max-width:900px;margin:48px auto;padding:0 24px}}h1{{font-size:30px;line-height:1.2}}h2{{font-size:20px;margin-top:30px}}.brand{{color:#0f609b;font-weight:700;letter-spacing:2px}}table{{border-collapse:collapse;width:100%}}th,td{{padding:10px 12px;border-bottom:1px solid #e2e8e8;text-align:left;overflow-wrap:anywhere}}th{{width:40%;font-weight:500;color:#647478}}.note{{padding:16px;background:#f2f6f5;border-left:3px solid #0f609b}}.frames{{display:flex;gap:16px}}figure{{margin:20px 0;flex:1}}img{{width:100%;border-radius:8px}}figcaption{{color:#647478}}pre{{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9f8;padding:16px}}svg{{width:100%;max-height:240px}}@media print{{body{{margin:15px;font-size:11px}}pre{{font-size:8px}}.note,tr{{break-inside:avoid}}}}@media(max-width:600px){{body{{margin:24px auto}}.frames{{gap:8px}}}}
 </style><p class="brand">VCR-Bench / Lab</p><h1>{title}</h1><p>Отчёт о сохранённом запуске. Расчёты при открытии отчёта не повторяются.</p><table>{table}</table>
 <div class="frames">{"".join(previews)}</div>{loss_chart(run.get("history", []))}
-<p class="note">Диагностика обучения и одиночный FGSM-пример не подтверждают общую устойчивость. Classifier-only и adaptive — разные протоколы. Успех обычной атаки считается только для исходно верного предсказания; adaptive — по всей цепочке с очистителем. Шаги, EOT, voting, split и знаменатели записаны ниже. Если запуск не завершён, результаты частичные.</p>
+<p class="note">Диагностика модели и одиночный FGSM-пример не подтверждают общую устойчивость. Classifier-only и adaptive — разные протоколы. Успех обычной атаки считается только для исходно верного предсказания; adaptive — по всей цепочке с очистителем. Шаги, EOT, voting, split и знаменатели записаны ниже. Если запуск не завершён, результаты частичные.</p>
 <h2>Параметры и воспроизводимость</h2><p>Конфигурация, история, seed, split, нормы градиентов и хеши приведены в сохранённых данных запуска. Для старых записей некоторые поля могут отсутствовать.</p><pre>{raw}</pre></html>"""

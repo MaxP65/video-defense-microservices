@@ -9,7 +9,7 @@ import torch
 from common import CONFIG, call
 
 
-def read_clip(content):
+def read_clip(content, sampling="uniform"):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "video.avi"
         path.write_bytes(content)
@@ -32,14 +32,20 @@ def read_clip(content):
             capture.release()
         if len(decoded) < CONFIG["ml"]["frames"]:
             raise ValueError("video contains too few decodable frames")
-        indices = np.linspace(0, len(decoded) - 1, CONFIG["ml"]["frames"]).astype(int)
+        if sampling == "contiguous":
+            start = (len(decoded) - CONFIG["ml"]["frames"]) // 2
+            indices = range(start, start + CONFIG["ml"]["frames"])
+        else:
+            indices = np.linspace(0, len(decoded) - 1, CONFIG["ml"]["frames"]).astype(
+                int
+            )
         frames = [decoded[i] for i in indices]
     return torch.from_numpy(np.stack(frames)).permute(3, 0, 1, 2).float() / 255
 
 
-def dataset(items, device):
+def dataset(items, device, sampling="uniform"):
     clips = [
-        read_clip(call("storage", "GET", "/files/" + v["file_id"]).content)
+        read_clip(call("storage", "GET", "/files/" + v["file_id"]).content, sampling)
         for v in items
     ]
     return torch.stack(clips).to(device), torch.tensor(

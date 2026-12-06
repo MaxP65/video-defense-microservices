@@ -41,7 +41,16 @@ def settings():
     return {
         **{
             key: CONFIG["ml"][key]
-            for key in ("classes", "frames", "size", "height", "epochs", "epsilon")
+            for key in (
+                "classes",
+                "frames",
+                "size",
+                "height",
+                "epochs",
+                "epsilon",
+                "sampling",
+                "noise_sigma",
+            )
         },
         "api_port": CONFIG["ports"]["master"],
     }

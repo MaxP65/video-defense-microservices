@@ -40,6 +40,7 @@ class ModelRequest(BaseModel):
 class TrainRequest(BaseModel):
     epochs: int = Field(default=CONFIG["ml"]["epochs"], ge=1, le=200)
     classifier_id: str | None = None
+    noise_sigma: float = Field(default=CONFIG["ml"].get("noise_sigma", 5), ge=5, le=55)
 
 
 class ExperimentRequest(BaseModel):
@@ -64,8 +65,15 @@ def models():
 
 @app.post("/models", status_code=201)
 def create_model(body: ModelRequest):
-    version = 1 + sum(m["kind"] == body.kind for m in records("models"))
-    title = "Классификатор" if body.kind == "classifier" else "Очиститель"
+    version = 1 + max(
+        (
+            int(m.get("name", "0").split()[-1])
+            for m in records("models")
+            if m["kind"] == body.kind and m.get("name", "0").split()[-1].isdigit()
+        ),
+        default=0,
+    )
+    title = "Классификатор" if body.kind == "classifier" else "FastDVDnet"
     return save(
         "models",
         {
@@ -73,10 +81,11 @@ def create_model(body: ModelRequest):
             "name": f"{title} {version:02}",
             "status": "created",
             "classes": CONFIG["ml"]["classes"],
+            "sampling": CONFIG["ml"].get("sampling", "uniform"),
             "resolution": [CONFIG["ml"]["size"], CONFIG["ml"]["height"]],
             "architecture": "resnet18-temporal"
             if body.kind == "classifier"
-            else "residual32",
+            else "fastdvdnet",
         },
     )
 
@@ -101,15 +110,26 @@ def submit_training(model_id, body):
         if not body.classifier_id:
             raise HTTPException(422, "classifier_id is required")
         classifier = get_model(body.classifier_id, "classifier")
+        if (
+            model.get("architecture") == "fastdvdnet"
+            and classifier.get("sampling") != "contiguous"
+        ):
+            raise HTTPException(
+                409, "FastDVDnet requires a classifier trained on contiguous frames"
+            )
     if any(v.get("status") in {"queued", "running"} for v in records("runs")):
         raise HTTPException(409, "another task is running; wait for completion")
     run = save(
         "runs",
         {
-            "type": "training",
+            "type": "preparation"
+            if model.get("architecture") == "fastdvdnet"
+            else "training",
             "model_id": model_id,
             "status": "queued",
-            "parameters": {"epochs": body.epochs},
+            "parameters": {"epochs": 0, "noise_sigma": body.noise_sigma}
+            if model.get("architecture") == "fastdvdnet"
+            else {"epochs": body.epochs},
         },
     )
     save("models", {**model, "status": "training"}, model_id)
@@ -151,7 +171,7 @@ def experiment(body: ExperimentRequest):
     torch.set_num_threads(CONFIG["ml"]["threads"])
     classifier = load_model(classifier_record, device).eval().requires_grad_(False)
     purifier = load_model(purifier_record, device).eval().requires_grad_(False)
-    x, y = dataset([video], device)
+    x, y = dataset([video], device, classifier_record.get("sampling", "uniform"))
     pipeline = nn.Sequential(purifier, classifier)
     attacked = fgsm(pipeline if body.adaptive else classifier, x, y, body.epsilon)
     with torch.no_grad():
@@ -175,6 +195,9 @@ def experiment(body: ExperimentRequest):
         "true_class": video["class"],
         "video_name": video["path"],
         "n": 1,
+        "sampling": classifier_record.get("sampling", "uniform"),
+        "noise_sigma": purifier_record.get("noise_sigma"),
+        "purifier_architecture": purifier_record.get("architecture", "residual32"),
         "resolution": [CONFIG["ml"]["size"], CONFIG["ml"]["height"]],
         "protocol": "adaptive FGSM"
         if body.adaptive

@@ -1,4 +1,5 @@
 import argparse
+import copy
 import json
 from pathlib import Path
 
@@ -21,7 +22,15 @@ lines = [
 ]
 for path in sorted(args.source.glob("*-run.json")):
     value = json.loads(path.read_text("utf-8"))
-    compact = {k: v for k, v in value.items() if k not in {"splits", "history"}}
+    compact = copy.deepcopy(
+        {
+            k: v
+            for k, v in value.items()
+            if k not in {"splits", "history", "ablation_results"}
+        }
+    )
+    for variant in compact.get("diagnostics", {}).get("ablations", {}).values():
+        variant.pop("history", None)
     compact["split_counts"] = {k: len(v) for k, v in value.get("splits", {}).items()}
     compact["full_manifest"] = str(path)
     lines += [

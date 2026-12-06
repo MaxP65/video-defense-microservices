@@ -56,7 +56,10 @@ def application(name, **kwargs):
 def call(service, method, path, **kwargs):
     try:
         response = httpx.request(
-            method, CONFIG["services"][service] + path, timeout=60, **kwargs
+            method,
+            CONFIG["services"][service] + path,
+            timeout=180 if path == "/experiments" else 60,
+            **kwargs
         )
     except httpx.RequestError as error:
         raise HTTPException(503, f"{service} unavailable") from error

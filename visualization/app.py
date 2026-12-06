@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from common import application, call
 
@@ -40,7 +41,8 @@ async def proxy(path: str, request: Request):
     if path.split("/")[0] not in allowed:
         raise HTTPException(404, "unknown scenario")
     content = await request.body()
-    response = call(
+    response = await run_in_threadpool(
+        call,
         "master",
         request.method,
         "/" + path,
