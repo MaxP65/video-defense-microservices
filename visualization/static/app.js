@@ -5,9 +5,24 @@ const labels = {ApplyEyeMakeup:'Макияж', BabyCrawling:'Ползание р
 const kindName = kind => kind === 'classifier' ? 'Классификатор' : 'Очиститель';
 const className = value => labels[value] || value || '—';
 const statusNames = {created:'Создана',training:'Обучение',queued:'В очереди',running:'Выполняется',completed:'Завершён',trained:'Обучена',failed:'Ошибка',interrupted:'Прерван',passed:'Проверено',inconclusive:'Неопределённо'};
-const state = {videos:[], models:[], runs:[], services:{}, sources:[], settings:{}, page:0, result:null, playing:false, frame:0};
+const state = {user:null, videos:[], models:[], runs:[], services:{}, sources:[], settings:{}, page:0, result:null, playing:false, frame:0};
 const pending = new Set();
 let toastTimer, refreshing=false;
+
+function canWrite(){return state.user?.role==='researcher';}
+function setUser(user){
+  state.user=user;
+  document.body.classList.toggle('signed-in',Boolean(user));
+  document.body.classList.toggle('read-only',Boolean(user)&&!canWrite());
+  const role=user?.role==='researcher'?'Исследователь':'Наблюдатель';
+  $('accountName').textContent=user?.username||'';$('accountRole').textContent=role;$('topbarRole').textContent=user?role:'';
+  $('roleNotice').hidden=!user||canWrite();
+  const hero=document.querySelector('.hero [data-go]');hero.dataset.go=canWrite()?'experiment':'history';hero.textContent=canWrite()?'Перейти к сравнению →':'Открыть историю →';
+  $('experimentEmpty').querySelector('h2').textContent=canWrite()?'Один клип. Три состояния.':'Сохранённые эксперименты';
+  $('experimentEmpty').querySelector('p').textContent=canWrite()?'Выберите параметры выше и запустите эксперимент. Здесь появятся кадры, предсказания и метрики.':'Откройте результат из раздела «История и отчёты». Новые эксперименты создаёт исследователь.';
+  if(!user){state.videos=[];state.models=[];state.runs=[];state.result=null;state.playing=false;$('password').value='';$('experimentResult').hidden=true;$('experimentEmpty').hidden=false;if($('runDialog').open)$('runDialog').close();}
+  navigate();renderControls();
+}
 
 function pill(status, title) {
   const tone = ['passed','completed','trained'].includes(status) ? 'success' : ['failed','interrupted'].includes(status) ? 'danger' : ['training','running','queued','inconclusive'].includes(status) ? 'warning' : 'neutral';
@@ -22,11 +37,12 @@ function toast(message, error=false) {
 }
 async function api(path, body) {
   const response=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const data=await response.json();
+  const data=response.status===204?null:await response.json();
   if(!response.ok) {
     const detail=typeof data.detail==='string'?data.detail:JSON.stringify(data.detail);
-    const messages={'prepare UCF101 first: python scripts/prepare_data.py':'Сначала подготовьте набор: python scripts/prepare_data.py','external source unavailable; try again later':'Источник временно недоступен. Попробуйте загрузить клип позже.','another task is running; wait for completion':'Дождитесь завершения текущего обучения.','wait until training completes':'Дождитесь завершения обучения.','diagnostics inconclusive; use val for the technical demonstration':'Диагностика не пройдена. Для технического примера выберите validation и отключите адаптивную атаку.','source group belongs to another split':'Группа этого клипа уже относится к другой выборке. Импорт остановлен, чтобы избежать пересечения данных.'};
-    throw Error(messages[detail]||detail||'Сервис не ответил на запрос.');
+    const messages={'authentication required':'Войдите в аккаунт.','invalid username or password':'Неверный логин или пароль.','researcher role required':'Это действие доступно только исследователю.','prepare UCF101 first: python scripts/prepare_data.py':'Сначала подготовьте набор: python scripts/prepare_data.py','external source unavailable; try again later':'Источник временно недоступен. Попробуйте загрузить клип позже.','another task is running; wait for completion':'Дождитесь завершения текущего обучения.','wait until training completes':'Дождитесь завершения обучения.','diagnostics inconclusive; use val for the technical demonstration':'Диагностика не пройдена. Для технического примера выберите validation и отключите адаптивную атаку.','source group belongs to another split':'Группа этого клипа уже относится к другой выборке. Импорт остановлен, чтобы избежать пересечения данных.'};
+    if(response.status===401&&path!=='auth/login')setUser(null);
+    const error=new Error(messages[detail]||detail||'Сервис не ответил на запрос.');error.status=response.status;throw error;
   }
   return data;
 }
@@ -51,6 +67,8 @@ function navigate(){
   document.querySelectorAll('.view').forEach(el=>el.hidden=el.id!==page);
   document.querySelectorAll('[data-nav]').forEach(el=>{el.classList.toggle('active',el.dataset.nav===page);if(el.dataset.nav===page)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
   $('pageTitle').textContent=pages[page][0];$('pageDescription').textContent=pages[page][1];
+  if(state.user&&!canWrite()&&page==='models'){$('pageTitle').textContent='Версии моделей';$('pageDescription').textContent='Результаты обучения, графики и независимая диагностика.';}
+  if(state.user&&!canWrite()&&page==='experiment'){$('pageTitle').textContent='Результаты экспериментов';$('pageDescription').textContent='Открывайте сохранённые сравнения из истории.';}
   $('breadcrumb').textContent='Рабочее пространство / '+document.querySelector(`[data-nav="${page}"]`).textContent.trim().slice(1).trim();
   window.scrollTo(0,0);
 }
@@ -102,12 +120,13 @@ function renderOptions(){
   renderControls();
 }
 function renderControls(){
+  const readonly=!canWrite();
   const training=Boolean(activeRun()),purifier=modelById($('purifier').value),video=state.videos.find(v=>v.id===$('video').value),admitted=purifier?.diagnostics?.decision==='passed';
-  $('adaptive').disabled=!admitted;if(!admitted)$('adaptive').checked=false;
-  $('run').disabled=training||pending.has('run')||!video||!purifier||(!admitted&&video.split==='test');
-  $('trainClassifier').disabled=training||pending.size>0||!state.videos.some(v=>v.split==='train');
-  $('trainPurifier').disabled=training||pending.size>0||!$('trainClassifierSelect').value;
-  $('collect').disabled=pending.has('collect')||training;$('importRemote').disabled=pending.has('importRemote')||training||!$('source').value;
+  $('adaptive').disabled=readonly||!admitted;if(!admitted)$('adaptive').checked=false;
+  $('run').disabled=readonly||training||pending.has('run')||!video||!purifier||(!admitted&&video.split==='test');
+  $('trainClassifier').disabled=readonly||training||pending.size>0||!state.videos.some(v=>v.split==='train');
+  $('trainPurifier').disabled=readonly||training||pending.size>0||!$('trainClassifierSelect').value;
+  $('collect').disabled=readonly||pending.has('collect')||training;$('importRemote').disabled=readonly||pending.has('importRemote')||training||!$('source').value;
   $('experimentHint').textContent=training?'Сейчас выполняется обучение. Сравнение станет доступно после его завершения.':!purifier?'Для сравнения нужны классификатор и обученный для него очиститель.':!admitted?'Диагностика не пройдена: доступны только технические примеры на validation, без адаптивной атаки.':`${state.settings.frames||8} кадров ${state.settings.size||48}×${state.settings.size||48} · ε ограничивает изменение пикселей. Один клип не является оценкой устойчивости на наборе.`;
 }
 function runTitle(r){return r.type==='training'?nameOf(modelById(r.model_id)):`${className(r.true_class)} · ${r.adaptive?'adaptive FGSM':'FGSM'}`;}
@@ -120,7 +139,7 @@ function renderHistory(){
   }).join('')||'<tr><td colspan="5"><p class="empty-inline">Запусков не найдено. После обучения или сравнения они появятся здесь.</p></td></tr>';
 }
 async function refresh(){
-  if(refreshing)return;refreshing=true;
+  if(refreshing||!state.user)return;refreshing=true;
   try{
     const [services,videos,models,runs,sources,settings,own]=await Promise.all([api('status'),api('videos'),api('models'),api('runs'),api('sources'),api('settings'),fetch('/health').then(r=>r.json())]);
     Object.assign(state,{services:{...services,visualization:own},videos,models,runs,sources,settings});
@@ -188,4 +207,12 @@ action('run',async()=>{const r=await api('experiments',{video_id:$('video').valu
 action('refresh',refresh);action('connection',refresh);
 setInterval(()=>{if(state.playing&&state.result?.previews&&location.hash==='#experiment'){state.frame=(state.frame+1)%state.result.previews.clean.length;drawFrame();}},350);
 setInterval(()=>{if(!document.hidden)refresh().catch(()=>{});},7000);
-navigate();refresh().catch(()=>{});
+$('loginForm').onsubmit=async event=>{
+  event.preventDefault();$('loginSubmit').disabled=true;$('loginError').textContent='';
+  try{const user=await api('auth/login',{username:$('username').value.trim(),password:$('password').value});$('password').value='';setUser(user);await refresh();}
+  catch(error){$('loginError').textContent=error.message||'Не удалось выполнить вход.';}
+  finally{$('loginSubmit').disabled=false;}
+};
+async function logout(){try{await api('auth/logout',{});setUser(null);$('loginError').textContent='';$('username').focus();}catch(error){toast(error.message,true);}}
+$('logout').onclick=logout;$('mobileLogout').onclick=logout;
+navigate();api('auth/me').then(user=>{setUser(user);return refresh();}).catch(error=>{if(error.status!==401)$('loginError').textContent='Не удалось связаться с сервером.';});

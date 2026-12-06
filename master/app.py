@@ -1,11 +1,13 @@
-from fastapi import Body, Request
+from fastapi import Body, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from common import CONFIG, application, call
+from master.auth import authorize, router
 from master.reports import render_report
 
 
-app = application("master")
+app = application("master", dependencies=[Depends(authorize)])
+app.include_router(router)
 
 
 @app.get("/status")

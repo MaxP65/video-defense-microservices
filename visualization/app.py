@@ -19,6 +19,7 @@ def index():
 @app.api_route("/api/{path:path}", methods=["GET", "POST"])
 async def proxy(path: str, request: Request):
     allowed = {
+        "auth",
         "status",
         "settings",
         "sources",
@@ -38,7 +39,10 @@ async def proxy(path: str, request: Request):
         "/" + path,
         content=content,
         params=request.query_params,
-        headers={"content-type": "application/json"},
+        headers={
+            "content-type": "application/json",
+            "cookie": request.headers.get("cookie", ""),
+        },
     )
     return Response(
         response.content,
@@ -46,6 +50,7 @@ async def proxy(path: str, request: Request):
         headers={
             key: value
             for key, value in response.headers.items()
-            if key in {"content-type", "content-disposition"}
+            if key
+            in {"content-type", "content-disposition", "set-cookie", "cache-control"}
         },
     )

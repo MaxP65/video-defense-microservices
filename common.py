@@ -16,13 +16,13 @@ CONFIG = tomllib.loads(
 )
 
 
-def application(name):
+def application(name, **kwargs):
     log_dir = Path(os.getenv("VCR_LOGS", "logs"))
     log_dir.mkdir(exist_ok=True, parents=True)
     logger = logging.getLogger(name)
     logger.setLevel(logging.INFO)
     logger.addHandler(logging.FileHandler(log_dir / f"{name}.log", encoding="utf-8"))
-    app = FastAPI(title=name)
+    app = FastAPI(title=name, **kwargs)
 
     @app.middleware("http")
     async def log_request(request: Request, call_next):

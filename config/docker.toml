@@ -56,3 +56,16 @@ sha256 = "e9fcc76af48d320be88c5265f2e0576ecd615956976f6ce4742fdf2b042b71eb"
 train_per_class = 12
 val_per_class = 6
 test_per_class = 6
+
+[auth]
+session_hours = 8
+
+[auth.users.researcher]
+role = "researcher"
+salt = "008aaec9e16998089f546dca79ca0776"
+password_hash = "d2ca89f238a77a4977c90bce5f11848b7d15f583f8ddf010926c957206883479"
+
+[auth.users.viewer]
+role = "viewer"
+salt = "7e6f1a3b337665a259277d70c4e0c3bb"
+password_hash = "ab9ec9f06456489a197b597d6d21cb57bf98a8881061717ea41f18988c62c9f5"

@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import time
 import tomllib
 from pathlib import Path
@@ -51,6 +52,14 @@ def training(kind, classifier_id=None):
 
 
 if __name__ == "__main__":
+    request(
+        "POST",
+        "/auth/login",
+        json={
+            "username": os.getenv("VCR_USERNAME", "researcher"),
+            "password": os.getenv("VCR_PASSWORD", "researcher123"),
+        },
+    )
     print(request("POST", "/collect"), flush=True)
     classifier_id = training("classifier")
     purifier_id = training("purifier", classifier_id)
