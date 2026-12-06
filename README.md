@@ -16,7 +16,7 @@ docker compose --env-file config/ports.env up --build -d
 
 Интерфейс: http://localhost:8760. API: http://localhost:8761/docs.
 
-В интерфейсе загрузить подготовленный набор, обучить классификатор, затем очиститель. Выбрать видео и модели, нажать «Сравнить». Результаты сохраняются в истории.
+В разделе «Данные» импортировать набор или клип из внешнего источника. В «Моделях» обучить классификатор, затем очиститель. В «Эксперименте» выбрать клип и запустить сравнение. Сохранённые результаты и HTML/JSON-отчёты доступны в «Истории».
 
 Остановка:
 
@@ -24,4 +24,4 @@ docker compose --env-file config/ports.env up --build -d
 docker compose --env-file config/ports.env down
 ```
 
-Настройки находятся в `config/`. Результаты проверки: [docs/docker-verification.md](docs/docker-verification.md).
+Настройки находятся в `config/`. Описание проекта и сценарии сдачи: [docs/project.md](docs/project.md). Проверки запускаются через GitHub Actions.

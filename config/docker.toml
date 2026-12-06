@@ -18,6 +18,24 @@ max_file_mb = 30
 [collector]
 source = "data/source"
 
+[[collector.sources]]
+id = "basketball"
+title = "Бросок в кольцо · Hugging Face"
+url = "https://huggingface.co/datasets/sayakpaul/ucf101-subset/resolve/main/v_BasketballDunk_g14_c06.avi"
+filename = "v_BasketballDunk_g14_c06.avi"
+class = "BasketballDunk"
+group = "BasketballDunk_g14"
+split = "val"
+
+[[collector.sources]]
+id = "crawling"
+title = "Ползание ребёнка · Hugging Face"
+url = "https://huggingface.co/datasets/sayakpaul/ucf101-subset/resolve/main/v_BabyCrawling_g19_c02.avi"
+filename = "v_BabyCrawling_g19_c02.avi"
+class = "BabyCrawling"
+group = "BabyCrawling_g19"
+split = "train"
+
 [ml]
 classes = ["ApplyEyeMakeup", "BabyCrawling", "BasketballDunk"]
 frames = 8

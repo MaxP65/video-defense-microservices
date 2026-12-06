@@ -3,6 +3,7 @@ import logging
 import os
 import time
 import tomllib
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -73,5 +74,7 @@ def records(kind, **params):
 
 
 def save(kind, body, item_id=None):
+    if not item_id:
+        body = {"created_at": datetime.now(timezone.utc).isoformat(), **body}
     path = f"/records/{kind}" + (f"/{item_id}" if item_id else "")
     return call("storage", "PUT" if item_id else "POST", path, json=body).json()

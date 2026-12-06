@@ -2,11 +2,13 @@ from pathlib import Path
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from common import application, call
 
 
 app = application("visualization")
+app.mount("/assets", StaticFiles(directory="visualization/static"), name="assets")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -16,7 +18,17 @@ def index():
 
 @app.api_route("/api/{path:path}", methods=["GET", "POST"])
 async def proxy(path: str, request: Request):
-    allowed = {"status", "collect", "videos", "batch", "models", "runs", "experiments"}
+    allowed = {
+        "status",
+        "settings",
+        "sources",
+        "collect",
+        "videos",
+        "batch",
+        "models",
+        "runs",
+        "experiments",
+    }
     if path.split("/")[0] not in allowed:
         raise HTTPException(404, "unknown scenario")
     content = await request.body()
@@ -31,5 +43,9 @@ async def proxy(path: str, request: Request):
     return Response(
         response.content,
         status_code=response.status_code,
-        media_type="application/json",
+        headers={
+            key: value
+            for key, value in response.headers.items()
+            if key in {"content-type", "content-disposition"}
+        },
     )

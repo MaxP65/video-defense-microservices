@@ -1,3 +1,4 @@
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
@@ -63,9 +64,16 @@ def models():
 
 @app.post("/models", status_code=201)
 def create_model(body: ModelRequest):
+    version = 1 + sum(m["kind"] == body.kind for m in records("models"))
+    title = "Классификатор" if body.kind == "classifier" else "Очиститель"
     return save(
         "models",
-        {"kind": body.kind, "status": "created", "classes": CONFIG["ml"]["classes"]},
+        {
+            "kind": body.kind,
+            "name": f"{title} {version:02}",
+            "status": "created",
+            "classes": CONFIG["ml"]["classes"],
+        },
     )
 
 
@@ -110,6 +118,16 @@ def runs():
     return records("runs")
 
 
+@app.get("/runs/{run_id}")
+def get_run(run_id: str):
+    value = call("storage", "GET", "/records/runs/" + run_id).json()
+    if value.get("previews_file"):
+        value["previews"] = call(
+            "storage", "GET", "/files/" + value["previews_file"]
+        ).json()
+    return value
+
+
 @app.post("/experiments")
 def experiment(body: ExperimentRequest):
     started = time.monotonic()
@@ -151,6 +169,7 @@ def experiment(body: ExperimentRequest):
         **body.model_dump(),
         "split": video["split"],
         "true_class": video["class"],
+        "video_name": video["path"],
         "n": 1,
         "protocol": "adaptive FGSM"
         if body.adaptive
@@ -180,12 +199,12 @@ def experiment(body: ExperimentRequest):
             result["clean"]["correct"] and not result["attacked"]["correct"]
         )
         result["restored"] = result["attack_success"] and result["purified"]["correct"]
-    saved = save("runs", result)
-    return {
-        **saved,
-        "previews": {
-            "clean": preview(x[0]),
-            "attacked": preview(attacked[0]),
-            "purified": preview(cleaned[0]),
-        },
+    previews = {
+        "clean": preview(x[0]),
+        "attacked": preview(attacked[0]),
+        "purified": preview(cleaned[0]),
     }
+    result["previews_file"] = call(
+        "storage", "POST", "/files", content=json.dumps(previews).encode()
+    ).json()["file_id"]
+    return {**save("runs", result), "previews": previews}

@@ -1,6 +1,8 @@
 from fastapi import Body, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 
-from common import application, call
+from common import CONFIG, application, call
+from master.reports import render_report
 
 
 app = application("master")
@@ -8,7 +10,7 @@ app = application("master")
 
 @app.get("/status")
 def status():
-    result = {}
+    result = {"master": {"service": "master", "status": "ok"}}
     for service in ("storage", "collector", "ml"):
         try:
             result[service] = call(service, "GET", "/health").json()
@@ -20,6 +22,27 @@ def status():
 @app.post("/collect")
 def collect():
     return call("collector", "POST", "/collect").json()
+
+
+@app.get("/sources")
+def sources():
+    return call("collector", "GET", "/sources").json()
+
+
+@app.post("/collect/remote")
+def collect_remote(body: dict = Body(...)):
+    return call("collector", "POST", "/collect/remote", json=body).json()
+
+
+@app.get("/settings")
+def settings():
+    return {
+        **{
+            key: CONFIG["ml"][key]
+            for key in ("classes", "frames", "size", "epochs", "epsilon")
+        },
+        "api_port": CONFIG["ports"]["master"],
+    }
 
 
 @app.get("/videos")
@@ -55,6 +78,32 @@ def train(model_id: str, body: dict = Body(...)):
 @app.get("/runs")
 def runs():
     return call("ml", "GET", "/runs").json()
+
+
+@app.get("/runs/{run_id}")
+def get_run(run_id: str):
+    return call("ml", "GET", "/runs/" + run_id).json()
+
+
+@app.get("/runs/{run_id}/report")
+def report(run_id: str):
+    run = get_run(run_id)
+    return HTMLResponse(
+        render_report(run),
+        headers={
+            "Content-Disposition": f'attachment; filename="report-{run["id"]}.html"'
+        },
+    )
+
+
+@app.get("/runs/{run_id}/export")
+def export(run_id: str):
+    run = get_run(run_id)
+    run.pop("previews", None)
+    return JSONResponse(
+        run,
+        headers={"Content-Disposition": f'attachment; filename="run-{run["id"]}.json"'},
+    )
 
 
 @app.post("/experiments")

@@ -1,0 +1,23 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-api.txt numpy==1.26.4 opencv-python-headless==4.11.0.86 pytest ruff
+      - run: pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: ruff check common.py collector storage ml master visualization scripts tests
+      - run: python -m pytest -q tests
+      - run: docker compose --env-file config/ports.env up --build -d --wait --wait-timeout 180
+      - run: python -c "import httpx; r=httpx.get('http://127.0.0.1:8760/api/status'); r.raise_for_status(); assert all(v['status']=='ok' for v in r.json().values())"
+      - if: always()
+        run: docker compose --env-file config/ports.env logs --tail 30
+      - if: always()
+        run: docker compose --env-file config/ports.env down
