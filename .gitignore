@@ -8,3 +8,7 @@ config/local.toml
 *.pyc
 
 .ruff_cache/
+
+/docs/**/*.md
+!/docs/README.md
+!/docs/requirements.md

@@ -26,4 +26,4 @@ docker compose --env-file config/ports.env up --build -d
 docker compose --env-file config/ports.env down
 ```
 
-Настройки находятся в `config/`. Описание проекта и сценарии сдачи: [docs/project.md](docs/project.md). Проверки запускаются через GitHub Actions.
+Настройки находятся в `config/`. [Документация](docs/README.md) и [выполнение требований с баллами](docs/requirements.md). Проверки запускаются через GitHub Actions.
